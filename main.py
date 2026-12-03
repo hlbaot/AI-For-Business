@@ -271,9 +271,9 @@ def main(argv: list[str] | None = None) -> int:
         description="Run TF-IDF and LDA on the study-in-Japan release corpus.",
         epilog="Use --legacy as the first argument to run the historical raw-data pipeline.",
     )
-    from study_japan_cleaned.run_tfidf_lda_analysis import CSV_PATH, main as run_release_analysis
+    from study_japan_cleaned.run_tfidf_lda_analysis import DEFAULT_INPUT_PATH, main as run_release_analysis
 
-    parser.add_argument("--input", default=CSV_PATH, help="Release CSV or annotated raw funnel CSV.")
+    parser.add_argument("--input", default=DEFAULT_INPUT_PATH, help="Annotated raw funnel CSV or release CSV.")
     parser.add_argument("--clean-only", action="store_true", help="Write the cleaned corpus and cleaning audit.")
     args = parser.parse_args(argv)
     try:

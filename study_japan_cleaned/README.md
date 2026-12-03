@@ -2,7 +2,8 @@
 
 ## Folder layout
 
-- `data/study_in_japan_input.csv` is the default input and the reference for release labels and tokens.
+- `data/RAW_YOUTUBE_CRAWLED_3136_FUNNEL.csv` is the default input.
+- `data/study_in_japan_input.csv` contains the release labels and tokens used to reproduce the analysis.
 - `run_tfidf_lda_analysis.py` filters eligible records, writes a clean copy, and runs TF-IDF/LDA.
 - `outputs/` contains all generated data tables, the cleaning audit, and six charts. Running the script again replaces these outputs.
 
@@ -19,13 +20,7 @@ python -m pip install -r requirements.txt
 python run_tfidf_lda_analysis.py
 ```
 
-To start from the 3,136-row annotated funnel CSV, pass its path with `--input`:
-
-```bash
-python run_tfidf_lda_analysis.py --input "/Users/baotoan/Documents/update_30_11/RAW_YOUTUBE_CRAWLED_3136_FUNNEL.csv"
-```
-
-The script applies the recorded KEEP/DROP decisions, matches retained comments to the release by ID, URL, estimated date and anonymized text, and uses the saved labels and tokens. The cleaning audit includes all 3,136 decisions.
+The default run applies the recorded screening decisions, matches retained comments to the release by ID, URL, estimated date and anonymized text, and uses the saved labels and tokens. The cleaning audit includes all 3,136 decisions. Use `--input` to specify a different CSV path.
 
 To write only the cleaned CSV and row-level cleaning audit, run:
 
@@ -44,4 +39,4 @@ python run_tfidf_lda_analysis.py --clean-only
 - `outputs/charts/`: six distribution, TF-IDF, and LDA charts.
 - `outputs/run_summary.txt`: input path, row counts, selected K, and output locations.
 
-The default CSV contains 544 retained comments. The annotated funnel starts with 3,136 comments and reconstructs the same 544-comment corpus.
+The annotated funnel starts with 3,136 comments and reconstructs the 544-comment release corpus.

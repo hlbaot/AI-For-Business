@@ -10,7 +10,8 @@ from collections import Counter
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INPUT_DIR = os.path.join(BASE_DIR, 'data')
 OUTPUT_DIR = os.path.join(BASE_DIR, 'outputs')
-CSV_PATH = os.path.join(INPUT_DIR, 'study_in_japan_input.csv')
+DEFAULT_INPUT_PATH = os.path.join(INPUT_DIR, 'RAW_YOUTUBE_CRAWLED_3136_FUNNEL.csv')
+RELEASE_CSV_PATH = os.path.join(INPUT_DIR, 'study_in_japan_input.csv')
 OUTPUT_CSV_PATH = os.path.join(OUTPUT_DIR, 'study_in_japan_cleaned.csv')
 AUDIT_CSV_PATH = os.path.join(OUTPUT_DIR, 'data_cleaning_audit.csv')
 TFIDF_OUTPUT_PATH = os.path.join(OUTPUT_DIR, 'tfidf_results_final.csv')
@@ -18,11 +19,9 @@ LDA_EVALUATION_PATH = os.path.join(OUTPUT_DIR, 'lda_evaluation.csv')
 LDA_DOCUMENTS_PATH = os.path.join(OUTPUT_DIR, 'lda_document_topics.csv')
 LDA_KEYWORDS_PATH = os.path.join(OUTPUT_DIR, 'lda_topic_keywords.csv')
 CHART_DIR = os.path.join(OUTPUT_DIR, 'charts')
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-os.makedirs(CHART_DIR, exist_ok=True)
 
 
-def load_corpus_auto(input_path=CSV_PATH):
+def load_corpus_auto(input_path=DEFAULT_INPUT_PATH):
     """Read the release corpus or reconstruct it from the recorded screening decisions."""
     with open(input_path, encoding='utf-8-sig', newline='') as f:
         source_rows = list(csv.DictReader(f))
@@ -56,7 +55,7 @@ def load_screened_funnel(source_rows):
     if not required.issubset(source_rows[0]):
         raise ValueError(f'Funnel CSV is missing fields: {sorted(required - source_rows[0].keys())}')
 
-    with open(CSV_PATH, encoding='utf-8-sig', newline='') as f:
+    with open(RELEASE_CSV_PATH, encoding='utf-8-sig', newline='') as f:
         release_rows, _ = clean_source_rows(list(csv.DictReader(f)))
     release_by_id = {row['text_id']: row for row in release_rows}
     seen_raw_rows = set()
@@ -139,6 +138,7 @@ def clean_source_rows(source_rows):
 def write_clean_outputs(rows, audit):
     if not rows:
         raise ValueError('Cleaning removed every row; refusing to run TF-IDF/LDA.')
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
     with open(OUTPUT_CSV_PATH, 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
@@ -217,7 +217,7 @@ def topic_diversity(topic_word_indices):
     return len(set(all_w)) / len(all_w)
 
 
-def main(clean_only=False, input_path=CSV_PATH):
+def main(clean_only=False, input_path=DEFAULT_INPUT_PATH):
     rows, src_used = load_corpus_auto(input_path)
     N = len(rows)
     unique_urls = len(set(r['source_url'] for r in rows if r['source_url']))
@@ -338,6 +338,7 @@ def main(clean_only=False, input_path=CSV_PATH):
         print(f"  Topic_{ti} (n={(dom_topics==ti).sum()}): {', '.join(vocab[i] for i in idxs)}")
 
     # Save Charts 1-6 (portable relative to script)
+    os.makedirs(CHART_DIR, exist_ok=True)
     plt.rcParams['font.sans-serif'] = ['Segoe UI', 'DejaVu Sans', 'Arial']
     plt.rcParams['axes.edgecolor'] = '#CBD5E1'
 
@@ -537,7 +538,7 @@ def main(clean_only=False, input_path=CSV_PATH):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Clean the supplied corpus, then run TF-IDF/LDA.')
-    parser.add_argument('--input', default=CSV_PATH, help='Release CSV or annotated raw funnel CSV.')
+    parser.add_argument('--input', default=DEFAULT_INPUT_PATH, help='Annotated raw funnel CSV or release CSV.')
     parser.add_argument('--clean-only', action='store_true', help='Write cleaned data and audit without requiring TF-IDF/LDA packages.')
     args = parser.parse_args()
     try:
