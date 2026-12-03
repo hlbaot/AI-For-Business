@@ -1,4 +1,4 @@
-"""Main pipeline runner: Cleaning -> Classification -> TF-IDF -> LDA -> Orange Export."""
+"""Run the current study corpus, with an explicit option for the legacy pipeline."""
 
 from __future__ import annotations
 
@@ -9,16 +9,10 @@ import logging
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
-
-from src.classification import classify_dataset
-from src.cleaning import clean_dataset
-from src.lda import DEFAULT_N_TOPICS, run_lda_analysis
-from src.text_features import vietnamese_segmented_tokenizer
-from src.tfidf import run_tfidf_analysis
-from src.visualize import generate_all_figures
+if TYPE_CHECKING:
+    import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_RAW_PATH = PROJECT_ROOT / "data" / "raw" / "raw_data.csv"
@@ -61,6 +55,10 @@ def export_for_orange(
     output_path: Path | str = DEFAULT_ORANGE_PATH,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Export classified data into a clean UTF-8-SIG CSV ready for Orange Data Mining."""
+    import pandas as pd
+
+    from src.text_features import vietnamese_segmented_tokenizer
+
     in_path = Path(input_path)
     out_path = Path(output_path)
 
@@ -123,10 +121,13 @@ def resolve_input_path(requested_path: Path) -> Path:
     return requested_path
 
 
-def parse_args() -> argparse.Namespace:
-    """Parse CLI arguments."""
+def parse_legacy_args(argv: list[str]) -> argparse.Namespace:
+    """Parse arguments for the historical raw-data pipeline."""
+    from src.lda import DEFAULT_N_TOPICS
+
     parser = argparse.ArgumentParser(
-        description="Run the Vietnamese study-abroad NLP pipeline."
+        prog="main.py --legacy",
+        description="Run the historical raw-data pipeline."
     )
     parser.add_argument(
         "--input",
@@ -156,14 +157,23 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Only regenerate charts from existing results (TF-IDF, LDA, categories).",
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def main() -> int:
+def run_legacy_pipeline(argv: list[str]) -> int:
     """Execute the pipeline and save run metrics."""
+    args = parse_legacy_args(argv)
+
+    import pandas as pd
+
+    from src.classification import classify_dataset
+    from src.cleaning import clean_dataset
+    from src.lda import run_lda_analysis
+    from src.tfidf import run_tfidf_analysis
+    from src.visualize import generate_all_figures
+
     configure_logging()
     logger = logging.getLogger("main")
-    args = parse_args()
     ensure_directories()
 
     try:
@@ -248,6 +258,29 @@ def main() -> int:
     except Exception as exc:  # pragma: no cover - defensive catch for CLI
         logger.exception("Unexpected error during pipeline execution: %s", exc)
         return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run TF-IDF and LDA on the release corpus by default."""
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv[:1] == ["--legacy"]:
+        return run_legacy_pipeline(argv[1:])
+
+    parser = argparse.ArgumentParser(
+        description="Run TF-IDF and LDA on the study-in-Japan release corpus.",
+        epilog="Use --legacy as the first argument to run the historical raw-data pipeline.",
+    )
+    from study_japan_cleaned.run_tfidf_lda_analysis import CSV_PATH, main as run_release_analysis
+
+    parser.add_argument("--input", default=CSV_PATH, help="Release CSV or annotated raw funnel CSV.")
+    parser.add_argument("--clean-only", action="store_true", help="Write the cleaned corpus and cleaning audit.")
+    args = parser.parse_args(argv)
+    try:
+        run_release_analysis(clean_only=args.clean_only, input_path=args.input)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    return 0
 
 
 if __name__ == "__main__":

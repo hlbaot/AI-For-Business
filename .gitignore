@@ -3,3 +3,5 @@ __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
 .DS_Store
+/study_japan_cleaned/outputs/study_in_japan_cleaned.csv
+/study_japan_cleaned/outputs/run_summary.txt

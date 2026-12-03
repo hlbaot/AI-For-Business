@@ -22,14 +22,14 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 os.makedirs(CHART_DIR, exist_ok=True)
 
 
-def load_corpus_auto():
-    """Clean the only input CSV and return analysis-ready records."""
-    if not os.path.exists(CSV_PATH):
-        raise FileNotFoundError(f'Place the input CSV at: {CSV_PATH}')
-    with open(CSV_PATH, encoding='utf-8-sig', newline='') as f:
+def load_corpus_auto(input_path=CSV_PATH):
+    """Read the release corpus or reconstruct it from the recorded screening decisions."""
+    with open(input_path, encoding='utf-8-sig', newline='') as f:
         source_rows = list(csv.DictReader(f))
-    rows, audit = clean_source_rows(source_rows)
-    write_clean_outputs(rows, audit)
+    if source_rows and 'funnel_status' in source_rows[0]:
+        rows, audit = load_screened_funnel(source_rows)
+    else:
+        rows, audit = clean_source_rows(source_rows)
     records = [{
         'text_id': str(r['text_id']),
         'source_platform': str(r.get('source_platform', 'YouTube')),
@@ -42,8 +42,62 @@ def load_corpus_auto():
         'text_cleaned': str(r.get('text_anonymized') or ''),
         'text_segmented': str(r.get('text_model') or ''),
     } for r in rows]
-    _validate_records(records, OUTPUT_CSV_PATH)
-    return records, CSV_PATH
+    _validate_records(records, input_path)
+    write_clean_outputs(rows, audit)
+    return records, input_path
+
+
+def load_screened_funnel(source_rows):
+    """Join retained raw comments with the release's labels and tokenized text."""
+    required = {
+        'raw_row_no', 'funnel_status', 'drop_stage_reason', 'matched_text_id',
+        'source_url', 'estimated_post_date', 'text_anonymized_raw',
+    }
+    if not required.issubset(source_rows[0]):
+        raise ValueError(f'Funnel CSV is missing fields: {sorted(required - source_rows[0].keys())}')
+
+    with open(CSV_PATH, encoding='utf-8-sig', newline='') as f:
+        release_rows, _ = clean_source_rows(list(csv.DictReader(f)))
+    release_by_id = {row['text_id']: row for row in release_rows}
+    seen_raw_rows = set()
+    retained_rows = {}
+    audit = []
+    for row in source_rows:
+        raw_row_no = row['raw_row_no']
+        text_id = row['matched_text_id']
+        status = row['funnel_status']
+        reason = row['drop_stage_reason']
+        if not raw_row_no or raw_row_no in seen_raw_rows:
+            raise ValueError(f'Missing or duplicate raw row number: {raw_row_no!r}')
+        seen_raw_rows.add(raw_row_no)
+
+        if status == 'KEPT':
+            release = release_by_id.get(text_id)
+            fingerprint = (row['source_url'], row['estimated_post_date'], row['text_anonymized_raw'])
+            if release is None or text_id in retained_rows or reason != 'KEPT':
+                raise ValueError(f'Invalid retained ID or decision at raw row {raw_row_no}: {text_id!r}')
+            if fingerprint != (release['source_url'], release['post_date'], release['text_anonymized']):
+                raise ValueError(f'Raw row {raw_row_no} does not match release record {text_id}')
+            retained_rows[text_id] = {
+                **release,
+                'source_url': row['source_url'],
+                'post_date': row['estimated_post_date'],
+                'text_anonymized': row['text_anonymized_raw'],
+            }
+        elif status != 'DROPPED' or text_id or not reason or reason == 'KEPT':
+            raise ValueError(f'Invalid screening decision at raw row {raw_row_no}: {status!r}')
+
+        audit.append({
+            'raw_row_no': raw_row_no,
+            'text_id': text_id,
+            'action': status.lower(),
+            'reason': reason,
+        })
+
+    missing_ids = release_by_id.keys() - retained_rows.keys()
+    if missing_ids:
+        raise ValueError(f'Funnel is missing {len(missing_ids)} retained release IDs: {sorted(missing_ids)[:5]}')
+    return [retained_rows[text_id] for text_id in release_by_id], audit
 
 
 def clean_source_rows(source_rows):
@@ -90,7 +144,7 @@ def write_clean_outputs(rows, audit):
         w.writeheader()
         w.writerows(rows)
     with open(AUDIT_CSV_PATH, 'w', encoding='utf-8-sig', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=['text_id', 'action', 'reason'])
+        w = csv.DictWriter(f, fieldnames=list(audit[0]))
         w.writeheader()
         w.writerows(audit)
 
@@ -163,8 +217,8 @@ def topic_diversity(topic_word_indices):
     return len(set(all_w)) / len(all_w)
 
 
-def main(clean_only=False):
-    rows, src_used = load_corpus_auto()
+def main(clean_only=False, input_path=CSV_PATH):
+    rows, src_used = load_corpus_auto(input_path)
     N = len(rows)
     unique_urls = len(set(r['source_url'] for r in rows if r['source_url']))
     cat_counts = Counter(r['category'] for r in rows)
@@ -471,7 +525,7 @@ def main(clean_only=False):
 
     summary_path = os.path.join(OUTPUT_DIR, 'run_summary.txt')
     with open(summary_path, 'w', encoding='utf-8') as f:
-        f.write(f'Input: {CSV_PATH}\nRows analyzed: {N}\n')
+        f.write(f'Input: {src_used}\nRows analyzed: {N}\n')
         f.write(f'Primary category counts: {dict(cat_counts)}\n')
         f.write(f'Selected LDA K: {BEST_K}\n')
         f.write(f'Clean data: {OUTPUT_CSV_PATH}\nTF-IDF: {TFIDF_OUTPUT_PATH}\n')
@@ -483,6 +537,10 @@ def main(clean_only=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Clean the supplied corpus, then run TF-IDF/LDA.')
+    parser.add_argument('--input', default=CSV_PATH, help='Release CSV or annotated raw funnel CSV.')
     parser.add_argument('--clean-only', action='store_true', help='Write cleaned data and audit without requiring TF-IDF/LDA packages.')
     args = parser.parse_args()
-    main(clean_only=args.clean_only)
+    try:
+        main(clean_only=args.clean_only, input_path=args.input)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))

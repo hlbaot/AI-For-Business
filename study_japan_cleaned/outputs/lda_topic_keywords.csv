@@ -1,0 +1,31 @@
+﻿topic,rank,term_token,term_display,topic_probability
+0,1,tiếng_nhật,tiếng nhật,0.056289
+0,2,tiền,tiền,0.043993
+0,3,tiếng,tiếng,0.042237
+0,4,làm_thêm,làm thêm,0.024061
+0,5,bằng,bằng,0.021108
+0,6,đại_học,đại học,0.020241
+0,7,trường,trường,0.017768
+0,8,tự_túc,tự túc,0.016883
+0,9,kiếm,kiếm,0.013675
+0,10,thích,thích,0.012096
+1,1,học_bổng,học bổng,0.064402
+1,2,trường,trường,0.053011
+1,3,đại_học,đại học,0.026747
+1,4,hồ_sơ,hồ sơ,0.026326
+1,5,mext,mext,0.02578
+1,6,apply,apply,0.024385
+1,7,thạc_sĩ,thạc sĩ,0.020922
+1,8,trường_tiếng,trường tiếng,0.019516
+1,9,nộp,nộp,0.018857
+1,10,thi,thi,0.01803
+2,1,trung_tâm,trung tâm,0.049382
+2,2,trường,trường,0.045011
+2,3,chi_phí,chi phí,0.033017
+2,4,học_phí,học phí,0.026868
+2,5,senmon,senmon,0.022089
+2,6,phí,phí,0.020877
+2,7,tư_vấn,tư vấn,0.01754
+2,8,điều_dưỡng,điều dưỡng,0.016653
+2,9,chuẩn_bị,chuẩn bị,0.016485
+2,10,hỗ_trợ,hỗ trợ,0.015712
